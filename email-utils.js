@@ -29,7 +29,6 @@ const EMAIL_CONFIG = {
 
   // Management team — all reports go to these addresses
   MANAGEMENT_EMAILS: [
-    'jonathan@northernwolvesac.com',
     'andrei@northernwolvesac.com',
     'ruslan@northernwolvesac.com'
   ]
