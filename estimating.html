@@ -23,7 +23,7 @@
 <script src="nw-catalog-picker.js?v=596"></script>
 <script src="nw-duct-weight.js?v=584"></script>
 <script src="nw-proposal.js?v=611"></script>
-<script src="bid-actions.js?v=584"></script>
+<script src="bid-actions.js?v=614"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="email-utils.js?v=584"></script>
 <script src="nw-email.js?v=584"></script>
@@ -2697,7 +2697,16 @@ requireAuth().catch(function(){});
     var layerIds = withLayer.map(function(l) { return l.layer_id; });
     var lr = await supabaseClient.from('estimate_takeoff_layers').select('id, multiplier, drop_length_ft, rise, run, extra_count, takeoff_type').in('id', layerIds);
     var lay = {}; (lr.data || []).forEach(function(l) { lay[l.id] = l; });
-    var mr = await supabaseClient.from('estimate_measurements').select('layer_id, tool_type, computed_value, drops, deduct, drawing_id, page_number').in('layer_id', layerIds);
+    // paged (PostgREST caps a request at 1,000 rows) and 100 layer ids per request
+    var mr = { data: [], error: null };
+    for (var lk = 0; lk < layerIds.length && !mr.error; lk += 100) {
+      for (var from = 0; ; from += 1000) {
+        var pg = await supabaseClient.from('estimate_measurements').select('id, layer_id, tool_type, computed_value, drops, deduct, drawing_id, page_number').in('layer_id', layerIds.slice(lk, lk + 100)).order('id').range(from, from + 999);
+        if (pg.error) { mr.error = pg.error; break; }
+        mr.data = mr.data.concat(pg.data || []);
+        if (!pg.data || pg.data.length < 1000) break;
+      }
+    }
     if (mr.error) { showToast('Takeoff read failed: ' + mr.error.message, 'error'); return; }
     var sum = {};
     (mr.data || []).forEach(function(m) { sum[m.layer_id] = (sum[m.layer_id] || 0) + markQtyAll(m, lay[m.layer_id]); });

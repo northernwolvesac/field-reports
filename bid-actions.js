@@ -31,6 +31,20 @@
   /* pricing fields an alternate inherits from its root (documented for callers) */
   var RATE_FIELDS = ['labor_rate', 'overhead_pct', 'miscellaneous_pct', 'tax_rate', 'is_ofci'];
   var CHUNK = 200;
+  /* PostgREST returns at most 1,000 rows per request, so a plain select of a big takeoff came back cut at 1,000 rows in no fixed
+     order: copying Sunrise Senior Living (1,331 marks on the version, more across versions) kept a different 440–588 of them
+     each time (Alissultan 12/01/2026). selectAll pages with a stable order until a short page. */
+  var PAGE = 1000;
+  async function selectAll(makeQuery) {
+    var out = [];
+    for (var from = 0; ; from += PAGE) {
+      var r = await makeQuery().order('id').range(from, from + PAGE - 1);
+      if (r.error) return { data: out, error: r.error };
+      out = out.concat(r.data || []);
+      if (!r.data || r.data.length < PAGE) break;
+    }
+    return { data: out, error: null };
+  }
 
   BA.STRIP_EST = STRIP_EST;
   BA.STRIP_ROW = STRIP_ROW;
@@ -119,7 +133,7 @@
   /* Bulk-copy takeoff layers srcId → dstId. Returns {oldId: newId}. Missing table → {} */
   async function copyLayers(srcId, dstId) {
     var map = {};
-    var lay = await sb().from('estimate_takeoff_layers').select('*').eq('estimate_id', srcId).order('sort_order');
+    var lay = await selectAll(function () { return sb().from('estimate_takeoff_layers').select('*').eq('estimate_id', srcId).order('sort_order'); });
     if (lay.error) {
       if (schemaMissing(lay.error)) return map;   // takeoff-v2-schema.sql not run yet
       fail('Takeoff layers load failed', lay.error);
@@ -141,7 +155,7 @@
      at a row of the copy. sortBase > 0 appends after the target's existing lines.
      Returns the number of lines copied. */
   async function copyLines(srcId, dstId, layerMap, sortBase, label) {
-    var li = await sb().from('estimate_line_items').select('*').eq('estimate_id', srcId).order('sort_order');
+    var li = await selectAll(function () { return sb().from('estimate_line_items').select('*').eq('estimate_id', srcId).order('sort_order'); });
     if (li.error) fail((label || 'Line items') + ' load failed', li.error);
     var src = li.data || [];
     if (!src.length) return 0;
@@ -179,7 +193,7 @@
      Returns {srcIds: [...], map: {oldId: newId}}. Missing table → empty. */
   async function copyDrawings(srcId, dstId, userId) {
     var res = { srcIds: [], map: {} };
-    var dr = await sb().from('estimate_drawings').select('*').eq('estimate_id', srcId);
+    var dr = await selectAll(function () { return sb().from('estimate_drawings').select('*').eq('estimate_id', srcId); });
     if (dr.error) {
       if (schemaMissing(dr.error)) return res;
       fail('Drawings load failed', dr.error);
@@ -205,7 +219,20 @@
      A missing layer_id column (takeoff-v2 not run) copies everything with drawing_id remap only. */
   async function copyMeasurements(srcDrawingIds, drawingMap, layerMap, mode) {
     if (!srcDrawingIds || !srcDrawingIds.length) return 0;
-    var q = await sb().from('estimate_measurements').select('*').in('drawing_id', srcDrawingIds);
+    var q;
+    if (mode === 'alternate') {
+      // only the copied version's own layers (the root drawings also carry every other version's marks), 100 layer ids per request
+      var lids = Object.keys(layerMap || {});
+      if (!lids.length) return 0;
+      q = { data: [], error: null };
+      for (var k = 0; k < lids.length && !q.error; k += 100) {
+        var part = lids.slice(k, k + 100);
+        var pr = await selectAll(function () { return sb().from('estimate_measurements').select('*').in('layer_id', part).in('drawing_id', srcDrawingIds); });
+        q.error = pr.error; q.data = q.data.concat(pr.data);
+      }
+    } else {
+      q = await selectAll(function () { return sb().from('estimate_measurements').select('*').in('drawing_id', srcDrawingIds); });
+    }
     if (q.error) {
       if (schemaMissing(q.error)) return 0;
       fail('Measurements load failed', q.error);
@@ -228,6 +255,7 @@
     });
     if (!rows.length) return 0;
     var ins = await insertChunks('estimate_measurements', rows, 'Measurements copy');
+    if (ins.length !== rows.length) fail('Measurements copy failed', { message: 'inserted ' + ins.length + ' of ' + rows.length });
     return ins.length;
   }
 
