@@ -8,7 +8,7 @@
 //   line Total Sales  = Subtotal Item Sales + Total Labor Sales
 //   Subtotal          = Σ line Total Sales             (optional / alternate lines excluded everywhere)
 //   Pre-Tax Markups   = on Subtotal: OH&P (30 %, 30 % OFCI), Miscellaneous (2 %), + settings.markups stage 'pre'
-//                       (company standard NW_EST_STD below; Ruslan 10/29/2026: OH&P 30 %, labor $65/h, prevailing wage $175/h)
+//                       (company standard NW_EST_STD below; Ruslan 10/29/2026: OH&P 30 %, labor $65/h, prevailing wage $200/h (12/03/2026; was $175))
 //   Taxes             = Materials Tax (8.875 % NY) on taxable material sales + Labor Tax (settings.labor_tax_rate, 0)
 //                       (taxable material sales = Σ line taxableSales of EVERY non-optional line, whatever its cost type,
 //                        so a wet-tap / services line with is_taxable = true is taxed like the grid says)
@@ -67,9 +67,9 @@
   function flag(v) { return v === true || v === 'true'; }
   function flagOn(v) { return !(v === false || v === 'false'); }   // default ON; only an explicit false turns it off
 
-  // Company bid standard for NEW estimates (Ruslan 10/29/2026): OH&P 30 %, labor $65/h, prevailing-wage labor $175/h.
+  // Company bid standard for NEW estimates (Ruslan 10/29/2026): OH&P 30 %, labor $65/h, prevailing-wage labor $200/h (Russ 12/03/2026, was $175).
   // Saved estimates keep the rates stored on them (estimates.labor_rate / overhead_pct), so bids already submitted do not change.
-  var NW_EST_STD = { labor: 65, pwLabor: 175, overhead: 0.30, ofciOverhead: 0.30, misc: 0.02, tax: 0.08875 };
+  var NW_EST_STD = { labor: 65, pwLabor: 200, overhead: 0.30, ofciOverhead: 0.30, misc: 0.02, tax: 0.08875 };
   // rate columns for a new estimates row (OFCI from the flag); prevailing wage is the settings.prevailing_wage switch
   function nwEstStdRow(ofci, pw) {
     return { labor_rate: pw ? NW_EST_STD.pwLabor : NW_EST_STD.labor, overhead_pct: ofci ? NW_EST_STD.ofciOverhead : NW_EST_STD.overhead,

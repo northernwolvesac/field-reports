@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nw-field-v614';
+const CACHE_NAME = 'nw-field-v615';
 const ASSETS = [
   './',
   './ai-chat.js',
