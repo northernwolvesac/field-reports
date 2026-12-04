@@ -10,14 +10,14 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="supabase-config.js?v=584"></script>
 <script src="auth.js?v=584"></script>
-<script src="est-totals.js?v=615"></script>
+<script src="est-totals.js?v=616"></script>
 <script src="procore-ui.js?v=597"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="bid-actions.js?v=614"></script>
 <script src="nw-ai-takeoff.js?v=604"></script>
 <script src="est-drawings.js?v=610"></script>
-<script src="nw-catalog-picker.js?v=596"></script>
+<script src="nw-catalog-picker.js?v=616"></script>
 <script src="nw-duct-weight.js?v=584"></script>
 <script src="geo-takeoff.js?v=601"></script>
 <script src="est-engine.js?v=606"></script>
@@ -1189,7 +1189,7 @@ requireAuth().catch(function(){});
       onSelect: async function(rows) {
         var x = rows && rows[0]; if (!x) return; picked = true; catCache[x.id] = x;
         var cat = x.nw_category || guessCat(x.name), cur = layerById(lid) || l;
-        var patch = { catalog_item_id: /^\d+$/.test(String(x.id)) ? Number(x.id) : null, unit_material_cost: Number(x.unit_cost || 0),
+        var patch = { catalog_item_id: /^\d+$/.test(String(x.id)) ? Number(x.id) : null, unit_material_cost: (window.nwDefaultMat ? nwDefaultMat(x.name, cat, Number(x.unit_cost || 0)) : Number(x.unit_cost || 0)),
           unit_labor_hours: Math.round(Number(x.unit_labor_min || 0) / 60 * 10000) / 10000, waste_pct: Number(x.waste_pct || 0) };
         if (cat && CATS[cat]) { patch.category = cat; patch.labor_crew_type = CAT_CREW[cat] || cur.labor_crew_type || 'sm'; }
         var renamed = oldItem && String(cur.name || '').trim().toLowerCase() === String(oldItem.name || '').trim().toLowerCase() && x.name && x.name !== cur.name;
@@ -1299,7 +1299,7 @@ requireAuth().catch(function(){});
     $('lName').value = x.name; $('lCatId').value = x.id || '';
     var t = x.type || (/sq|sf/i.test(x.unit) ? 'area' : /ft|lf/i.test(x.unit) ? 'linear' : 'count'); if (/linear diffuser/i.test(x.name)) t = 'linear'; setCreateType(t);
     $('lCat').value = x.cat || guessCat(x.name); $('lCrew').value = CAT_CREW[$('lCat').value] || 'sm';
-    $('lCost').value = x.cost; $('lLabMin').value = Math.round(x.min * 100) / 100; $('lWaste').value = x.waste || 0;
+    $('lCost').value = (window.nwDefaultMat ? nwDefaultMat(x.name, $('lCat').value, x.cost) : x.cost); $('lLabMin').value = Math.round(x.min * 100) / 100; $('lWaste').value = x.waste || 0;
     if (!$('lGroup').value || $('lGroup').value === 'Default Group') $('lGroup').value = defaultGroup($('lCat').value, x.name);
     $('catList').style.display = 'none';
   }
@@ -1366,7 +1366,7 @@ requireAuth().catch(function(){});
     var ids = uniq(linked.map(function(l) { return l.catalog_item_id; }));
     var r = await sb.from('est_catalog_items').select('id,unit_cost,unit_labor_min,waste_pct').in('id', ids); if (r.error) { toast(r.error.message, 'error'); return; }
     var by = {}; (r.data || []).forEach(function(x) { by[x.id] = x; }); var n = 0;
-    for (var i = 0; i < linked.length; i++) { var l = linked[i], x = by[l.catalog_item_id]; if (!x) continue; var patch = { unit_material_cost: Number(x.unit_cost || 0), unit_labor_hours: Math.round(Number(x.unit_labor_min || 0) / 60 * 10000) / 10000, waste_pct: Number(x.waste_pct || 0) };
+    for (var i = 0; i < linked.length; i++) { var l = linked[i], x = by[l.catalog_item_id]; if (!x) continue; var patch = { unit_material_cost: (window.nwDefaultMat ? nwDefaultMat(x.name, l.category, Number(x.unit_cost || 0)) : Number(x.unit_cost || 0)), unit_labor_hours: Math.round(Number(x.unit_labor_min || 0) / 60 * 10000) / 10000, waste_pct: Number(x.waste_pct || 0) };
       var u = await sb.from('estimate_takeoff_layers').update(patch).eq('id', l.id); if (u.error) { toast(u.error.message, 'error'); break; } Object.assign(l, patch); n++; }
     renderAll(); scheduleSync(); toast(n + ' layer(s) refreshed', 'success');
   }
@@ -2437,7 +2437,7 @@ requireAuth().catch(function(){});
       cat = await mostUsed(rows);
     }
     var row = { estimate_id: estimateId, name: cat ? cat.name : want, group_name: it.cat === 'ductwork' ? 'Duct accessories' : it.cat === 'pipework' ? 'Valves & specialties' : 'Controls',
-      takeoff_type: 'count', category: it.cat, labor_crew_type: it.crew, unit: 'ea', unit_material_cost: cat ? Number(cat.unit_cost || 0) : 0, unit_labor_hours: cat ? Math.round(Number(cat.unit_labor_min || 0) / 60 * 10000) / 10000 : 0,
+      takeoff_type: 'count', category: it.cat, labor_crew_type: it.crew, unit: 'ea', unit_material_cost: cat ? (window.nwDefaultMat ? nwDefaultMat(cat.name, it.cat, Number(cat.unit_cost || 0)) : Number(cat.unit_cost || 0)) : 0, unit_labor_hours: cat ? Math.round(Number(cat.unit_labor_min || 0) / 60 * 10000) / 10000 : 0,
       waste_pct: 0, multiplier: 1, drop_length_ft: 0, labor_factor: 1, rise: 0, run: 12, extra_count: 0, line_width: 3, color: it.color, symbol: it.sym,
       notes: cat ? 'From the symbol palette · Cost Catalog' : 'From the symbol palette — no Cost Catalog item for ' + want + ': set the price', catalog_item_id: cat ? cat.id : null, sort_order: layers.length };
     if (extCols) row.params = { palette: it.k + '|' + size };

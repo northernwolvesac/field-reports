@@ -18,9 +18,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="supabase-config.js?v=584"></script>
 <script src="auth.js?v=584"></script>
-<script src="est-totals.js?v=615"></script>
+<script src="est-totals.js?v=616"></script>
 <script src="procore-ui.js?v=590"></script>
-<script src="nw-catalog-picker.js?v=596"></script>
+<script src="nw-catalog-picker.js?v=616"></script>
 <script src="nw-duct-weight.js?v=584"></script>
 <script src="nw-proposal.js?v=611"></script>
 <script src="bid-actions.js?v=614"></script>
@@ -3091,7 +3091,8 @@ requireAuth().catch(function(){});
       var c = l.catalog_item_id ? byId[l.catalog_item_id] : byName[String(l.description || '').replace(/\s*\([^()]*\)\s*$/, '').toLowerCase()];
       if (!c) return;
       var patch = {};
-      if (Math.abs(num(c.unit_cost) - num(l.unit_material_cost)) > 1e-6) patch.unit_material_cost = num(c.unit_cost);
+      var cm = (window.nwDefaultMat ? nwDefaultMat(c.name, l.category, num(c.unit_cost)) : num(c.unit_cost));   // catalog default rule (outlets $0, thermostats $500)
+      if (Math.abs(cm - num(l.unit_material_cost)) > 1e-6) patch.unit_material_cost = cm;
       var hrs = Math.round(num(c.unit_labor_min) / 60 * 10000) / 10000;
       if (Math.abs(hrs - num(l.unit_labor_hours)) > 1e-6) patch.unit_labor_hours = hrs;
       if (schemaOk && c.waste_pct != null) { var w = num(c.waste_pct) > 1 ? num(c.waste_pct) / 100 : num(c.waste_pct); if (Math.abs(w - num(l.waste_pct)) > 1e-6) patch.waste_pct = w; }

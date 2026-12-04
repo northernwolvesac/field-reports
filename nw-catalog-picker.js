@@ -1369,7 +1369,7 @@
       description: item.name,
       unit: uom(item.unit) || 'ea',
       quantity: 1,
-      unit_material_cost: Number(item.unit_cost || 0),
+      unit_material_cost: (window.nwDefaultMat ? nwDefaultMat(item.name, cat, Number(item.unit_cost || 0)) : Number(item.unit_cost || 0)),   // outlets $0 / thermostats $500 (est-totals nwDefaultMat)
       unit_labor_hours: Number(item.unit_labor_min || 0) / 60,
       category: cat,
       labor_crew_type: CAT_CREW[cat] || 'sm',
@@ -1394,7 +1394,7 @@
       category: cat,
       catalog_item_id: isNumId(item.id) ? Number(item.id) : null,
       unit: typeUnit(type),
-      unit_material_cost: Number(item.unit_cost || 0),
+      unit_material_cost: (window.nwDefaultMat ? nwDefaultMat(item.name, cat, Number(item.unit_cost || 0)) : Number(item.unit_cost || 0)),
       unit_labor_hours: Number(item.unit_labor_min || 0) / 60,
       labor_crew_type: CAT_CREW[cat] || 'sm',
       waste_pct: Number(item.waste_pct || 0),

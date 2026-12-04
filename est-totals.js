@@ -525,6 +525,16 @@
 
   window.nwEstRates = nwEstRates;
   window.NW_EST_STD = NW_EST_STD;
+  // Default unit material price when an item is taken from the Cost Catalog (Alikhan 12/04/2026, Russ OK):
+  // air outlets (diffusers, grilles, registers, louvers ...) $0, since their material is rarely priced separately;
+  // thermostats $500 (not thermostat wiring / install-only items). Anything else keeps the catalog price.
+  function nwDefaultMat(name, cat, cost) {
+    var n = String(name || '');
+    if (/thermostat|\bt-?stat\b/i.test(n) && !/wir(e|ing)|install|relocat|remov|disconnect|labor/i.test(n)) return 500;
+    if (cat === 'air_outlets' || /diffuser|grille|register|louver|louvre/i.test(n)) return 0;
+    return Number(cost || 0);
+  }
+  window.nwDefaultMat = nwDefaultMat;
   window.nwEstStdRow = nwEstStdRow;
   window.nwEstSettings = nwEstSettings;
   window.nwGroupMultiplier = nwGroupMultiplier;
