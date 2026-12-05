@@ -1098,10 +1098,24 @@
       var ids = st.versions.map(function (v) { return v.id; });
       if (!ids.length) { stripRender(); return; }
       var lineCols = 'estimate_id,category,quantity,unit_material_cost,unit_labor_hours,labor_crew_type,is_wet_tap,is_optional,waste_pct,markup_pct,labor_markup_pct,labor_factor,is_taxable,group_name,labor_rate';
-      return sb.from('estimate_line_items').select(lineCols).in('estimate_id', ids).then(function (li) {
-        if (li.error) return sb.from('estimate_line_items').select('estimate_id,category,quantity,unit_material_cost,unit_labor_hours,labor_crew_type,is_wet_tap,is_optional').in('estimate_id', ids);
+      // paged: PostgREST returns at most 1,000 rows per request, and a project's versions together can pass that (Rye Brook
+      // with 3 copies: ~1,800 lines) — the strip then summed a random 1,000 lines and stored those totals (Alissultan 12/05/2026)
+      function allLines(cols) {
+        var out = [];
+        function page(from) {
+          return sb.from('estimate_line_items').select(cols).in('estimate_id', ids).order('id').range(from, from + 999).then(function (r) {
+            if (r.error) return { data: null, error: r.error };
+            out = out.concat(r.data || []);
+            return (r.data && r.data.length === 1000) ? page(from + 1000) : { data: out, error: null };
+          });
+        }
+        return page(0);
+      }
+      return allLines(lineCols).then(function (li) {
+        if (li.error) return allLines('id,estimate_id,category,quantity,unit_material_cost,unit_labor_hours,labor_crew_type,is_wet_tap,is_optional');
         return li;
       }).then(function (li) {
+        if (li.error) { console.warn('[estStrip] lines', li.error); st.error = li.error.message; stripRender(); return; }   // never store totals from a failed read
         var by = {};
         (li.data || []).forEach(function (l) { (by[l.estimate_id] = by[l.estimate_id] || []).push(l); });
         st.totals = {};

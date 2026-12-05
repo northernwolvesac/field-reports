@@ -590,6 +590,16 @@
     var label = (opts.label && String(opts.label).trim()) || ('Alt ' + (nextNo - 1));
     var uid = await currentUserId();
     var row = stripped(root, STRIP_EST);
+    // a copy of a version takes that version's pricing: rates, settings (manual groups + multipliers, takeoff groups, markups,
+    // es_settings, proposal) and its letter texts — it used to take the root's, so a copy of APRT / TOWNHOUSE on Rye Brook got
+    // the Original's rates and lost its group multipliers (Alissultan 12/05/2026). Project data (name, client, dates) stays the root's.
+    if (opts.copyFrom && opts.copyFrom !== rootId) {
+      var src = await BA.loadEstimate(opts.copyFrom);
+      RATE_FIELDS.concat(['settings', 'square_footage', 'scope_summary', 'inclusions', 'exclusions', 'notes', 'proposal_html']).forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(src, k)) row[k] = src[k];
+      });
+    }
+    delete row.total_sales; delete row.line_count;   // the version strip computes and stores them
     row.parent_estimate_id = rootId;
     row.version_number = nextNo;
     row.version_label = label;
