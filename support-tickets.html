@@ -52,7 +52,7 @@
 <body>
 <div class="top">
   <a class="back" href="index.html" aria-label="Home">‹</a>
-  <div class="ttl"><b>App Support</b><span id="sub">Problems &amp; suggestions — handled by the AI support engineer · app.ai.support@northernwolvesac.com</span></div>
+  <div class="ttl"><b>App Support</b><span id="sub">Problems &amp; suggestions — handled by the AI support engineer · ai.support@northernwolvesac.com</span></div>
   <button class="btn" id="newBtn" type="button">⚑ New ticket</button>
 </div>
 <div class="wrap">
@@ -93,7 +93,7 @@
     var q = document.getElementById('q').value.trim().toLowerCase();
     var list = rows.filter(g.test).filter(function (r) { return !q || [r.ticket_no, r.title, r.body, r.reporter_name, r.reporter_email, r.resolution].join(' ').toLowerCase().indexOf(q) >= 0; });
     var L = document.getElementById('list');
-    if (!list.length) { L.innerHTML = '<div class="empty">' + (rows.length ? 'Nothing here.' : 'No tickets yet. Use the ⚑ button on any page (bottom right) or e-mail app.ai.support@northernwolvesac.com.') + '</div>'; return; }
+    if (!list.length) { L.innerHTML = '<div class="empty">' + (rows.length ? 'Nothing here.' : 'No tickets yet. Use the ⚑ button on any page (bottom right) or e-mail ai.support@northernwolvesac.com.') + '</div>'; return; }
     L.innerHTML = list.map(function (r) {
       var hist = (r.history || []).slice(-8).map(function (h) { return esc(when(h.at)) + ' — ' + esc(h.event) + (h.status ? ' ' + esc(LABEL[h.status] || h.status) : '') + (h.by ? ' · ' + esc(h.by) : '') + (h.note ? ' · “' + esc(h.note) + '”' : ''); }).join('<br>');
       var adm = isAdm ? '<div class="decide">' +
@@ -129,7 +129,7 @@
   requireAuth().then(async function () {
     var p = await getAuthProfile(); me = p; var ses = await sb.auth.getSession(); var em = String((ses.data && ses.data.session && ses.data.session.user && ses.data.session.user.email) || (p && p.email) || '').toLowerCase(); isAdm = APPROVERS.indexOf(em) >= 0;
     var tq = Number(new URLSearchParams(location.search).get('t')) || 0; if (tq) { filter = 'all'; document.getElementById('q').value = ''; }
-    if (!isAdm) { filter = filter === 'open' || filter === 'decide' ? 'all' : filter; document.getElementById('sub').textContent = 'Your tickets — answers also come by e-mail from app.ai.support@northernwolvesac.com'; }
+    if (!isAdm) { filter = filter === 'open' || filter === 'decide' ? 'all' : filter; document.getElementById('sub').textContent = 'Your tickets — answers also come by e-mail from ai.support@northernwolvesac.com'; }
     await load(); if (tq) { var el = document.querySelector('.tk[data-no="' + tq + '"]'); if (el) { el.querySelector('.tk-h').click(); el.scrollIntoView({ block: 'center' }); } }
     try { sb.channel('support-tickets').on('postgres_changes', { event: '*', schema: 'public', table: 'support_tickets' }, function () { load(); }).subscribe(); } catch (e) {}
   }).catch(function () {});

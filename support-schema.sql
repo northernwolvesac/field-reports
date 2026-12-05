@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════
 --  App support tickets (2026-10-24)
---  Every "⚑ Problem / Suggestion" from the app and every e-mail to app.ai.support@northernwolvesac.com becomes a row here.
+--  Every "⚑ Problem / Suggestion" from the app and every e-mail to ai.support@northernwolvesac.com becomes a row here.
 --  The Edge Function `support` writes the rows (service role) and hands each ticket to the cloud Claude routine through the
 --  PRIVATE repo northernwolvesac/app-support (inbox/T<no>.md). Results come back through the same function (action update).
 --  Users see their own tickets; admins see and decide all of them.

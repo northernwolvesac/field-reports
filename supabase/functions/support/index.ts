@@ -1,12 +1,12 @@
 // ═════════════════════════════════════════════════════════════════
 //  support — Supabase Edge Function (NWAC app technical support, 2026-10-24)
-//  The team reports app problems / suggestions (in-app "⚑" button or e-mail to app.ai.support@northernwolvesac.com).
+//  The team reports app problems / suggestions (in-app "⚑" button or e-mail to ai.support@northernwolvesac.com).
 //  Each ticket is stored in support_tickets and handed to the cloud AI support engineer (a Claude routine) as inbox/T<no>.md
 //  + issue "T<no>" in the PRIVATE repo northernwolvesac/app-support. The engineer NEVER deploys: it pushes a branch
 //  support/T<no> to the app repo and reports back (GitHub Action in app-support → action "update", status "ready").
 //  This function opens the pull request; an APPROVER (Ruslan or Alikhan) presses "Approve & deploy" in the app, and only
 //  then the PR is merged and the service-worker version bumped (= live). Questions are answered straight away.
-//  The reporter and the approvers get e-mails from app.ai.support@ through the Apps Script mailer.
+//  The reporter and the approvers get e-mails from ai.support@ through the Apps Script mailer.
 //
 //  POST { action: "submit",  ...ticket }                                   user JWT  → { ok, ticket_no }
 //  POST { action: "email",   token, from, name, subject, body, message_id }           → { ok, ticket_no }   (Apps Script)
@@ -73,7 +73,7 @@ async function history(id: string, entry: any) {
   return h.slice(-60);
 }
 
-// ── e-mail through the Apps Script mailer (sends as app.ai.support@) ──
+// ── e-mail through the Apps Script mailer (sends as ai.support@) ──
 async function mail(to: string | string[] | null, subject: string, html: string) {
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean) as string[];
   if (!MAIL_URL || !list.length) return false;
