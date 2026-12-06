@@ -50,8 +50,36 @@ async function nwAuthFetch(url, opts) {
     if (!/login\.html/.test(window.location.pathname)) window.location.href = 'login.html?expired=1';
     return res;
 }
-var supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: nwAuthFetch } });
-console.log('[supabase-config] Supabase client initialised for', SUPABASE_URL);
+// ---------------------------------------------------------------------------
+// Separate login per browser tab (Ruslan 12/05/2026): opening any page with ?acct=<name> (e.g. ?acct=service) keeps that
+// tab's login under its own storage key, so one browser profile can hold two users at once (the Service agent's tab as
+// service@, every other tab as projects@). The name is remembered in the tab's sessionStorage, so links inside the app
+// keep it. Without ?acct nothing changes: the default key, as before. The key ends in -auth-token like the default one.
+// ---------------------------------------------------------------------------
+var NW_ACCT = (function () {
+    try {
+        var m = window.location.search.match(/[?&]acct=([a-z0-9_-]{1,32})/i);
+        if (m) sessionStorage.setItem('nw_acct', m[1].toLowerCase());
+        return sessionStorage.getItem('nw_acct') || '';
+    } catch (e) { return ''; }
+})();
+// The cached profile that e-mails take their Reply-To from (localStorage 'nw_tech_profile', auth.js syncProfile) is shared by
+// every tab; a tab with its own login slot keeps its own copy, so its e-mails reply to its own user.
+if (NW_ACCT) {
+    try {
+        ['getItem', 'setItem', 'removeItem'].forEach(function (fn) {
+            var orig = Storage.prototype[fn];
+            Storage.prototype[fn] = function (key) {
+                var a = Array.prototype.slice.call(arguments);
+                if (key === 'nw_tech_profile' && this === window.localStorage) a[0] = 'nw_tech_profile@' + NW_ACCT;
+                return orig.apply(this, a);
+            };
+        });
+    } catch (e) { }
+}
+var supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, Object.assign({ global: { fetch: nwAuthFetch } },
+    NW_ACCT ? { auth: { storageKey: 'sb-nw-acct-' + NW_ACCT + '-auth-token' } } : {}));
+console.log('[supabase-config] Supabase client initialised for', SUPABASE_URL, NW_ACCT ? '(tab login slot: ' + NW_ACCT + ')' : '');
 
 // ---------------------------------------------------------------------------
 // Report-number prefix map
