@@ -17,7 +17,8 @@
 //
 //  Secrets: SUPPORT_HOOK_TOKEN (shared with the Apps Script mailer and the app-support GitHub Action), SUPPORT_MAIL_URL,
 //           GITHUB_SUPPORT_TOKEN (fine-grained: app-support Contents + Issues read/write; field-reports Contents + Pull requests
-//           read/write), optional SUPPORT_REPO, SUPPORT_APP_REPO, SUPPORT_APPROVERS (comma list).
+//           read/write), optional SUPPORT_REPO, SUPPORT_APP_REPO, SUPPORT_APPROVERS (comma list),
+//           CLAUDE_ROUTINE_URL + CLAUDE_ROUTINE_TOKEN (API trigger of the cloud routine: fired right after each hand-off).
 // ═════════════════════════════════════════════════════════════════
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -31,6 +32,8 @@ const GH_TOKEN = Deno.env.get("GITHUB_SUPPORT_TOKEN") || "";
 const REPO = Deno.env.get("SUPPORT_REPO") || "northernwolvesac/app-support";
 const APP_REPO = Deno.env.get("SUPPORT_APP_REPO") || "northernwolvesac/field-reports";
 const MAIL_URL = Deno.env.get("SUPPORT_MAIL_URL") || "";
+const ROUTINE_URL = Deno.env.get("CLAUDE_ROUTINE_URL") || "";
+const ROUTINE_TOKEN = Deno.env.get("CLAUDE_ROUTINE_TOKEN") || "";
 const APPROVERS = (Deno.env.get("SUPPORT_APPROVERS") || "ruslan@northernwolvesac.com,alikhan@northernwolvesac.com")
   .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 const APP = "https://app.northernwolvesac.com";
@@ -130,7 +133,20 @@ async function handOff(t: any, extra?: string) {
   const iss = await fetch(`https://api.github.com/repos/${REPO}/issues`, { method: "POST", headers: { ...GH, "Content-Type": "application/json" },
     body: JSON.stringify({ title: `T${t.ticket_no}${t.status === "approved" ? " approved" : ""}`, body: `Ticket file: inbox/T${t.ticket_no}.md (kind: ${t.kind}). Handle it per CLAUDE.md.`, labels: ["ticket"] }) });
   if (!iss.ok) throw new Error("GitHub issue " + iss.status + ": " + (await iss.text()).slice(0, 200));
-  await db.from("support_tickets").update({ handed_off_at: new Date().toISOString(), history: await history(t.id, { event: "handed_off" }) }).eq("id", t.id);
+  const fired = await fireRoutine(t.ticket_no);
+  await db.from("support_tickets").update({ handed_off_at: new Date().toISOString(), history: await history(t.id, { event: "handed_off", routine: fired }) }).eq("id", t.id);
+}
+
+// ── wake the cloud routine right away (API trigger). Not fatal: the hourly scheduled run picks up anything missed. ──
+async function fireRoutine(no: number) {
+  if (!ROUTINE_URL || !ROUTINE_TOKEN) return "not configured";
+  try {
+    const r = await fetch(ROUTINE_URL, { method: "POST", headers: {
+      Authorization: `Bearer ${ROUTINE_TOKEN}`, "anthropic-version": "2023-06-01",
+      "anthropic-beta": "experimental-cc-routine-2026-04-01", "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `Fired for ticket T${no}: handle ONLY T${no} (inbox/T${no}.md) per CLAUDE.md. The hourly run sweeps any other pending tickets.` }) });
+    return r.ok ? "fired" : "fire failed " + r.status;
+  } catch (e) { return "fire failed " + String((e as any)?.message || e).slice(0, 80); }
 }
 
 async function create(row: any) {
