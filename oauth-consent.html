@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>Connect Claude — Northern Wolves AC</title>
+<link rel="icon" href="favicon-32.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="supabase-config.js?v=620"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f7f8fa; font: 14px/1.5 -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #111318; }
+  .box { max-width: 460px; margin: 48px auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 26px 24px; }
+  .logo { display: block; height: 38px; margin: 0 auto 14px; }
+  h1 { font-size: 19px; margin: 0 0 6px; text-align: center; }
+  .sub { color: #6b7280; font-size: 13px; text-align: center; margin-bottom: 18px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #f0f1f3; font-size: 13px; }
+  .row span { color: #6b7280; } .row b { text-align: right; word-break: break-all; }
+  ul { margin: 12px 0 4px; padding-left: 18px; font-size: 13px; color: #374151; } li { margin: 3px 0; }
+  .no { color: #b91c1c; }
+  .btns { display: flex; gap: 10px; margin-top: 20px; }
+  button { flex: 1; padding: 11px 12px; font: 700 14px inherit; font-family: inherit; border-radius: 9px; cursor: pointer; border: 1px solid #111318; background: #111318; color: #fff; }
+  button.light { background: #fff; color: #111318; border-color: #d1d5db; }
+  button:disabled { opacity: .5; cursor: default; }
+  .msg { margin-top: 14px; font-size: 13px; color: #6b7280; text-align: center; }
+  .err { color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <img class="logo" src="logo-header.png" alt="Northern Wolves AC">
+  <h1 id="ttl">Connect Claude</h1>
+  <div class="sub" id="sub">Checking your sign-in…</div>
+  <div id="details" style="display:none">
+    <div class="row"><span>Signed in as</span><b id="who"></b></div>
+    <div class="row"><span>App asking</span><b id="client"></b></div>
+    <div class="row"><span>Returns to</span><b id="redir"></b></div>
+    <ul>
+      <li>Claude will act <b>as you</b>, with your own app permissions.</li>
+      <li>It can read projects, COs, RFIs, submittals, files and revisions you can see.</li>
+      <li>It can create and edit <b>drafts</b> only — sending to a GC stays with you, in the app.</li>
+      <li>It can delete only COs, submittals, RFIs and close-out documents.</li>
+      <li class="no">No access to billing, pay applications or invoices.</li>
+    </ul>
+    <div class="btns">
+      <button class="light" id="deny" type="button">Deny</button>
+      <button id="allow" type="button">Allow</button>
+    </div>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  // Claude connector consent (Supabase OAuth 2.1 server, authorization path /oauth-consent.html).
+  // Office roles only; techs are refused here and again by the nw-mcp function on every call.
+  var OFFICE = ['admin', 'manager', 'lead_pm', 'project_manager', 'apm', 'pm_limited', 'estimator'];
+  var CLAUDE_CLIENT = '2cc80c09-705b-4824-86d5-7302258d361e';
+  var id = new URLSearchParams(location.search).get('authorization_id');
+  var $ = function (x) { return document.getElementById(x); };
+  function say(t, bad) { $('msg').textContent = t; $('msg').className = 'msg' + (bad ? ' err' : ''); }
+  function host(u) { try { return new URL(u).host; } catch (e) { return u || ''; } }
+  function go(r) { if (r && r.data && r.data.redirect_url) { location.href = r.data.redirect_url; return true; } return false; }
+
+  async function main() {
+    if (!id) { $('sub').textContent = ''; say('This page opens from Claude when you connect the Northern Wolves App connector.', true); return; }
+    var oauth = supabaseClient.auth && supabaseClient.auth.oauth;
+    if (!oauth || !oauth.getAuthorizationDetails) { say('The sign-in library is out of date — reload the page (Ctrl+F5).', true); return; }
+    var s = await supabaseClient.auth.getSession();
+    var session = s.data && s.data.session;
+    if (!session) {
+      try { localStorage.setItem('nw_return_to', location.href); } catch (e) { }
+      location.href = 'login.html';
+      return;
+    }
+    var p = await supabaseClient.from('profiles').select('full_name, email, role, is_active').eq('id', session.user.id).maybeSingle();
+    var prof = p.data || {};
+    var d = await oauth.getAuthorizationDetails(id);
+    if (d.error) { $('sub').textContent = ''; say('This connection request is no longer valid (' + d.error.message + '). Start again from Claude.', true); return; }
+    var det = d.data || {};
+    if (!det.authorization_id && det.redirect_url) { $('sub').textContent = 'Already allowed — returning to Claude…'; location.href = det.redirect_url; return; }
+    // only the "Claude" OAuth app registered in Supabase (public client, redirects to claude.ai / claude.com)
+    var cid = det.client && (det.client.id || det.client.client_id);
+    var okClient = cid ? cid === CLAUDE_CLIENT : /^(claude\.ai|claude\.com)$/.test(host(det.redirect_uri));
+    if (!okClient) {
+      $('sub').textContent = '';
+      say('This connection request is not from Claude and was refused.', true);
+      var rr = await oauth.denyAuthorization(id);
+      setTimeout(function () { go(rr); }, 2500);
+      return;
+    }
+    if (prof.is_active === false || OFFICE.indexOf(prof.role) < 0) {
+      $('sub').textContent = '';
+      say('The Claude connector is for office users only. Ask Ruslan if you need it.', true);
+      var r = await oauth.denyAuthorization(id);
+      setTimeout(function () { go(r); }, 2500);
+      return;
+    }
+    $('sub').textContent = 'Claude is asking to use the Northern Wolves App on your behalf.';
+    $('who').textContent = (prof.full_name || '') + ' · ' + (prof.email || session.user.email || '');
+    $('client').textContent = (det.client && (det.client.name || det.client.client_name)) || 'Claude';
+    $('redir').textContent = host(det.redirect_uri);
+    $('details').style.display = '';
+    $('allow').onclick = async function () {
+      $('allow').disabled = $('deny').disabled = true; say('Connecting…');
+      var r = await oauth.approveAuthorization(id);
+      if (r.error) { say('Could not allow: ' + r.error.message, true); $('allow').disabled = $('deny').disabled = false; return; }
+      if (!go(r)) say('Allowed. You can close this tab and go back to Claude.');
+    };
+    $('deny').onclick = async function () {
+      $('allow').disabled = $('deny').disabled = true; say('Cancelling…');
+      var r = await oauth.denyAuthorization(id);
+      if (!go(r)) say('Denied. You can close this tab.');
+    };
+  }
+  main().catch(function (e) { say('Error: ' + (e && e.message || e), true); });
+})();
+</script>
+</body>
+</html>
