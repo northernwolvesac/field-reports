@@ -160,11 +160,13 @@ type ToolDef = { name: string; title: string; description: string; inputSchema: 
 const APP = "https://app.northernwolvesac.com/";
 const NW_DRIVE_URL = "https://script.google.com/macros/s/AKfycbxPvr8QooEcdcxt937V49-Y_o9lz5-qQUQqjnaGr5mcabxOr9iZbkP3yxN9O2T09NoW/exec";
 // project_files categories that hold money (contracts, POs) — never listed, read or written here
-const BLOCKED_CATS = ["contracts", "purchase-orders"];
-const FILE_CATS = ["drawings", "quotes", "rfi", "specs", "permits", "submittals", "leveling_sheet", "close_out", "photos", "manuals", "warranties", "reports", "other", "change-orders"];
+// 'other' is where the invoicing pages and the Drive browser put pay apps, invoices and lien waivers (49 of 139 on 12/14/2026)
+const BLOCKED_CATS = ["contracts", "purchase-orders", "other"];
+const FILE_CATS = ["drawings", "quotes", "rfi", "specs", "permits", "submittals", "leveling_sheet", "close_out", "photos", "manuals", "warranties", "reports", "change-orders"];
 // files Claude may delete: CO / submittal / RFI documents and close-out documents (Ruslan 12/11/2026)
 const DELETABLE_CATS = ["change-orders", "submittals", "rfi", "close_out", "manuals", "warranties"];
-const BILLING_PATH = /invoice|pay\s*app|payapp|billing|requisition|\baia\b|g70[23]|contract|purchase\s*order|\bpos?\b|retainage|lien|payroll/i;
+const BILLING_PATH = /invoice|pay\s*app|payapp|\bapp\s*#|applications?\s+for\s+payment|payment|billing|requisition|\baia\b|g70[23]|contract(?!\s*draw)|purchase\s*order|\bpos?\b|\bpo\s*#|retainage|lien|waiver|schedule\s+of\s+values|\bsov\b|payroll|certified\s+payroll/i;
+const billingFile = (f: any) => BILLING_PATH.test(String(f.filename || "") + " " + String(f.notes || ""));
 
 const S = (props: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: props, required, additionalProperties: false });
 const str = (description: string, extra: Record<string, unknown> = {}) => ({ type: "string", description, ...extra });
@@ -380,7 +382,7 @@ function fileBrief(f: any) {
 async function getFileRow(c: Ctx, id: string) {
   const f = must(await c.db.from("project_files").select("*").eq("id", id).maybeSingle(), "File") as any;
   if (!f || !f.project_id) throw new Error("File not found or not a project file");
-  if (BLOCKED_CATS.includes(f.category)) throw new Error("Contracts and purchase orders are not available through Claude");
+  if (BLOCKED_CATS.includes(f.category) || billingFile(f)) throw new Error("Billing, contract and purchase-order files are not available through Claude");
   return f as Record<string, any>;
 }
 
@@ -414,10 +416,10 @@ const TOOLS: ToolDef[] = [
         c.db.from("reports").select("id", { count: "exact", head: true }).eq("report_type", "change-order").eq("form_data->>_projectId", a.project_id),
         c.db.from("reports").select("id", { count: "exact", head: true }).eq("report_type", "rfi").eq("form_data->>_projectId", a.project_id),
         c.db.from("submittals").select("kind").eq("project_id", a.project_id),
-        c.db.from("project_files").select("category").eq("project_id", a.project_id),
+        c.db.from("project_files").select("category, filename, notes").eq("project_id", a.project_id),
       ]);
       const byCat: Record<string, number> = {};
-      for (const f of (files.data || []) as any[]) if (!BLOCKED_CATS.includes(f.category)) byCat[f.category] = (byCat[f.category] || 0) + 1;
+      for (const f of (files.data || []) as any[]) if (!BLOCKED_CATS.includes(f.category) && !billingFile(f)) byCat[f.category] = (byCat[f.category] || 0) + 1;
       const byKind: Record<string, number> = {};
       for (const s of (subs.data || []) as any[]) byKind[s.kind] = (byKind[s.kind] || 0) + 1;
       return { project: stripMoney(p), customer: customerOf(p), change_orders: cos.count ?? 0, rfis: rfis.count ?? 0, submittals: byKind, files: byCat,
@@ -640,14 +642,14 @@ const TOOLS: ToolDef[] = [
   // files
   {
     name: "list_files", title: "List project files", annotations: RO,
-    description: "Files saved on a project in the app (drawings, specs, RFIs, submittals, close-out, photos, reports, quotes...). Contracts and purchase orders are not shown.",
+    description: "Files saved on a project in the app (drawings, specs, RFIs, submittals, close-out, photos, reports, quotes...). Billing, contract and purchase-order files are not shown.",
     inputSchema: S({ project_id: str("Project id"), category: str("Only this category", { enum: FILE_CATS }), search: str("Words in the file name"), limit: num("Max rows (default 100)") }, ["project_id"]),
     run: async (a, c) => {
       let q = c.db.from("project_files").select("*").eq("project_id", a.project_id).not("category", "in", `(${BLOCKED_CATS.join(",")})`)
         .order("created_at", { ascending: false }).limit(Math.min(Number(a.limit) || 100, 500));
       if (a.category) q = q.eq("category", a.category);
       for (const w of words(a.search)) q = q.ilike("filename", `%${w}%`);
-      return (must(await q, "Files") as any[]).map(fileBrief);
+      return (must(await q, "Files") as any[]).filter((f) => !billingFile(f)).map(fileBrief);
     },
   },
   {
@@ -659,7 +661,7 @@ const TOOLS: ToolDef[] = [
         c.db.from("project_files").select("*").eq("project_id", a.project_id).in("category", ["close_out", "manuals", "warranties"]).order("created_at", { ascending: false }),
         c.db.from("submittals").select("*").eq("project_id", a.project_id).in("kind", ["iom", "warranty"]).order("kind").order("number").order("revision"),
       ]);
-      return { files: (must(f, "Files") as any[]).map(fileBrief), letters: (must(s, "IOM / warranty") as any[]).map(subBrief) };
+      return { files: (must(f, "Files") as any[]).filter((x) => !billingFile(x)).map(fileBrief), letters: (must(s, "IOM / warranty") as any[]).map(subBrief) };
     },
   },
   {
@@ -698,6 +700,7 @@ const TOOLS: ToolDef[] = [
     }, ["project_id", "category", "file_name"]),
     run: async (a, c) => {
       if (!FILE_CATS.includes(a.category)) throw new Error("Category not allowed");
+      if (BILLING_PATH.test(String(a.file_name))) throw new Error("Billing / contract / PO files are not handled through Claude — upload them in the app");
       const p = await getProject(c, a.project_id);
       let b64 = String(a.content_base64 || "").replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
       if (!b64 && typeof a.text === "string") { const bytes = new TextEncoder().encode(a.text); let bin = ""; for (const x of bytes) bin += String.fromCharCode(x); b64 = btoa(bin); }
@@ -766,7 +769,7 @@ const TOOLS: ToolDef[] = [
         return rows.map((r) => { const fd = r.form_data || {}; return t === "rfi" ? rfiBrief(r) : { ...coBrief(r), drive_revision: fd._driveRev || null, pdf: fd._driveUrl || "" }; });
       }
       const files = must(await c.db.from("project_files").select("*").eq("project_id", a.project_id).eq("category", "drawings").order("filename").order("created_at"), "Drawings") as any[];
-      return files.map(fileBrief);
+      return files.filter((f) => !billingFile(f)).map(fileBrief);
     },
   },
 ];
