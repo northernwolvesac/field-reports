@@ -165,7 +165,7 @@ const BLOCKED_CATS = ["contracts", "purchase-orders", "other"];
 const FILE_CATS = ["drawings", "quotes", "rfi", "specs", "permits", "submittals", "leveling_sheet", "close_out", "photos", "manuals", "warranties", "reports", "change-orders"];
 // files Claude may delete: CO / submittal / RFI documents and close-out documents (Ruslan 12/11/2026)
 const DELETABLE_CATS = ["change-orders", "submittals", "rfi", "close_out", "manuals", "warranties"];
-const BILLING_PATH = /invoice|pay\s*app|payapp|\bapp\s*#|applications?\s+for\s+payment|payment|billing|requisition|\baia\b|g70[23]|contract(?!\s*draw)|purchase\s*order|\bpos?\b|\bpo\s*#|retainage|lien|waiver|schedule\s+of\s+values|\bsov\b|payroll|certified\s+payroll/i;
+const BILLING_PATH = /invoice|pay\s*app|payapp|\bapp\s*#|applications?\s+for\s+payment|payment|billing|requisition|\baia\b|g70[23]|contract(?!\s*draw)|purchase\s*order|\bpos?\b|\bpo\s*#|retainage|lien|waiver|schedule\s+of\s+values|\bsov\b|payroll|certified\s+payroll|letter\s+of\s+intent|\bloi\b/i;
 const billingFile = (f: any) => BILLING_PATH.test(String(f.filename || "") + " " + String(f.notes || ""));
 
 const S = (props: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: props, required, additionalProperties: false });
