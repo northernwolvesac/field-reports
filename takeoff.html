@@ -1319,6 +1319,8 @@ requireAuth().catch(function(){});
   // NWAC standard set (Kastriot's usual Procore layers) — rates from the catalog / Procore history
   var STANDARD = [
     ['Air Outlets', 'Diffuser', 'count', 'air_outlets'], ['Air Outlets', 'Linear diffuser', 'linear', 'air_outlets'], ['Air Outlets', 'Dampers', 'count', 'air_outlets'], ['Air Outlets', 'VAV Boxes', 'count', 'air_outlets'], ['Air Outlets', 'Thermostats', 'count', 'air_outlets'],
+    // labor only (material is in the vendor quote, e.g. outlets furnished by the supplier): install labor of the base item, $0 material
+    ['Air Outlets', 'Diffuser - labor only', 'count', 'air_outlets', null, { rateOf: 'Diffuser', std: 'airOutlet' }], ['Air Outlets', 'Linear diffuser - labor only', 'linear', 'air_outlets', null, { rateOf: 'Linear diffuser', std: 'linearPerFt' }],
     ['Services', 'Shop Drawings - Ductwork(floor)', 'count', 'services', 2500], ['Services', 'Testing and balancing(floor)', 'count', 'services', 2500], ['Services', 'Shop Drawings - Piping(floor)', 'count', 'services', 1300], ['Services', 'Boomtruck 1/2 Day', 'count', 'services'], ['Services', 'Boomtruck Full Day', 'count', 'services'], ['Services', 'Crane', 'count', 'services'], ['Services', 'Man-lift, scafoldings', 'count', 'services'],
     ['Equipment Install', 'Equipment 1-30lb', 'count', 'equipment_install'], ['Equipment Install', 'Equipment 40-90lb', 'count', 'equipment_install'], ['Equipment Install', 'Equipment 100 -190lb', 'count', 'equipment_install'], ['Equipment Install', 'Equipment 200+ lb', 'count', 'equipment_install'], ['Equipment Install', 'Equipment 600lb and up', 'count', 'equipment_install'],
     ['Demo', 'disconnect', 'count', 'disconnects'], ['Pipes', 'refrigerant lines (2 pipes) 2/ insulation', 'linear', 'pipework']
@@ -1329,7 +1331,9 @@ requireAuth().catch(function(){});
     var rows = [], i = 0;
     for (var k = 0; k < STANDARD.length; k++) {
       var s = STANDARD[k]; if (have[s[1].toLowerCase()]) continue;
-      var rate = await findRate(s[1]);
+      var lo = s[5], rate = await findRate(lo ? lo.rateOf : s[1]);
+      if (lo) { if (!(rate.hrs > 0) && window.NWEngine && NWEngine.STD && NWEngine.STD[lo.std]) { rate.hrs = NWEngine.STD[lo.std]; rate.basis = 'Air Outlets Installation Standards'; }
+        rate.cost = 0; rate.basis = 'Labor only (material in the vendor quote) — labor: ' + rate.basis; }
       if (s[4] != null) { rate.cost = s[4]; rate.basis = 'NWAC standard ($' + s[4] + '/floor)'; }
       rows.push({ estimate_id: estimateId, group_name: s[0], name: s[1], takeoff_type: s[2], category: s[3], labor_crew_type: CAT_CREW[s[3]], unit: typeUnit(s[2]), unit_material_cost: rate.cost, unit_labor_hours: rate.hrs,
         catalog_item_id: rate.id || null, color: COLORS[(layers.length + i) % COLORS.length], symbol: SYMBOLS[i % 5][0], sort_order: layers.length + i, notes: rate.basis }); i++;
