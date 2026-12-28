@@ -226,7 +226,7 @@
   function guessCat(s) {
     s = String(s || '').toLowerCase();
     if (/disconnect|demo\b|removal/.test(s)) return 'disconnects';
-    if (/shop drawing|balancing|boomtruck|boom truck|crane|man-lift|manlift|scaffold|rigging|permit/.test(s)) return 'services';
+    if (/shop drawing|balancing|boomtruck|boom truck|crane|man-lift|manlift|scissor lift|scaffold|rigging|permit/.test(s)) return 'services';
     if (/equipment \d|\d+ ?lb|equipment install/.test(s)) return 'equipment_install';
     if (/diffuser|grille|register|damper|vav|louver|thermostat|sensor|air outlet|air device|fsd|smoke det/.test(s)) return 'air_outlets';
     if (/duct|acl|rectangular|round\/oval|oval|spiral|r6|r8|liner/.test(s)) return 'ductwork';
