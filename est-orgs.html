@@ -12,7 +12,7 @@
 <script src="supabase-config.js?v=534"></script>
 <script src="auth.js?v=534"></script>
 <script src="est-org.js?v=534"></script>
-<script src="est-engine.js?v=606"></script>
+<script src="est-engine.js?v=622"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="email-utils.js?v=534"></script>
 <script src="nw-email.js?v=534"></script>
@@ -102,12 +102,12 @@ var OG = (function() {
     $('main').innerHTML = html;
   }
   // Estimating settings (est_orgs.settings) — what the AI estimate of this organisation is priced with; an empty field keeps the
-  // NWAC standard ($65/h, 30 % OH&P / 30 % OFCI since v585, 2 % misc, 8.875 % NY tax, rectangular 1" lining, $2,500 / $1,300 / $2,500 / $2,500)
+  // NWAC standard (est-totals.js; from 1/1/2027 $75/h, 40 % OH&P and OFCI, 3 % misc, 8.875 % NY tax, rectangular 1" lining, $2,500 / $1,300 / $2,500 / $2,500)
   var SET_FIELDS = [
-    ['labor_rate', 'Labor rate $/h', 'number', 65, 1],
-    ['overhead_pct', 'Overhead % (OH&P)', 'pct', 30, 1],
-    ['ofci_overhead_pct', 'Overhead % when OFCI', 'pct', 30, 1],
-    ['misc_pct', 'Miscellaneous %', 'pct', 2, 1],
+    ['labor_rate', 'Labor rate $/h', 'number', 75, 1],
+    ['overhead_pct', 'Overhead % (OH&P)', 'pct', 40, 1],
+    ['ofci_overhead_pct', 'Overhead % when OFCI', 'pct', 40, 1],
+    ['misc_pct', 'Miscellaneous %', 'pct', 3, 1],
     ['tax_rate', 'Sales tax % (material)', 'pct', 8.875, 1],
     ['duct_family', 'Duct family (no spec read)', 'family', 'rect_lined_1', 1],
     ['duct_sd', 'Duct shop drawings $/sheet', 'number', 2500, 1],

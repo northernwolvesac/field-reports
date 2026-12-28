@@ -3,7 +3,8 @@
 // Output lines use the estimate_line_items shape, so they drop straight into estimating.html.
 // Every line carries `basis` (where the number comes from) and `flag` (what a person must check).
 (function () {
-  var LABOR_RATE = 65;   // company bid labor rate since v585 (Ruslan 10/29/2026; est-totals.js NW_EST_STD)
+  // company bid standard (labor $/h, OH&P, misc) by the day the session was started — est-totals.js nwEstStdOn
+  function companyStd(when) { return window.nwEstStdOn ? window.nwEstStdOn(when || new Date()) : { labor: 65, overhead: 0.30, ofciOverhead: 0.30, misc: 0.02 }; }
   // Per-organisation estimating settings (est_orgs.settings, edited on est-orgs.html) — an empty value keeps the NWAC standard:
   //   labor_rate ($/h), overhead_pct / misc_pct / tax_rate (fractions, 0.2 = 20 %), ofci_overhead_pct (overhead when OFCI),
   //   duct_family (DUCT_FAMILIES key used when no spec was read), duct_sd / pipe_sd / tab / lift (services $ per plan sheet / per job)
@@ -897,8 +898,8 @@
   // ── build the breakdown ──────────────────────────────────────────────
   // the estimate row the totals are computed with (and that toEstimate stamps on the Bid Board estimate): the org's settings or
   // the NWAC standard — nwEstTotals treats a missing column as "company standard", so only explicit values are passed
-  function estimateRow(settings, ofci) {
-    var OS = orgSettings(settings), row = { labor_rate: OS.labor_rate != null ? OS.labor_rate : LABOR_RATE, is_ofci: !!ofci };
+  function estimateRow(settings, ofci, when) {
+    var S = companyStd(when), OS = orgSettings(settings), row = { labor_rate: OS.labor_rate != null ? OS.labor_rate : S.labor, overhead_pct: ofci ? S.ofciOverhead : S.overhead, miscellaneous_pct: S.misc, is_ofci: !!ofci };
     var oh = ofci ? (OS.ofci_overhead_pct != null ? OS.ofci_overhead_pct : (OS.overhead_pct != null ? OS.overhead_pct + 0.10 : null)) : OS.overhead_pct;
     if (oh != null) row.overhead_pct = oh;
     if (OS.misc_pct != null) row.miscellaneous_pct = OS.misc_pct;
@@ -1219,7 +1220,7 @@
     if (C.rig.some(function (x) { return x.weight_lb >= 10000; })) flags.push({ category: 'services', item: 'Rigging', flag: 'unit over 10,000 lb — confirm crane size and street permits with the rigger' });
     rigging(C.rig, !!opts.highRise).forEach(function (r) { add('services', r.d, 1, 'ls', r.amt, 0, 'Rigging Standards — ' + r.basis, { flag: r.flag || null }); });
 
-    var estRow = estimateRow(opts.settings, !!opts.ofci);
+    var estRow = estimateRow(opts.settings, !!opts.ofci, opts.createdAt);
     var totals = window.nwEstTotals ? window.nwEstTotals(lines, estRow) : null;
     if (C.skipped.length) flags.push({ category: 'takeoff', item: 'Not added to quantities', flag: 'duct/pipe/air devices on ' + C.skipped.join(', ') + ' — these sheets repeat the floor plans; check that nothing shown only there is missing' });
     var seenNote = {}, uniqNotes = C.notes.filter(function (n) {

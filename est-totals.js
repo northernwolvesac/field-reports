@@ -67,17 +67,28 @@
   function flag(v) { return v === true || v === 'true'; }
   function flagOn(v) { return !(v === false || v === 'false'); }   // default ON; only an explicit false turns it off
 
-  // Company bid standard for NEW estimates (Ruslan 10/29/2026): OH&P 30 %, labor $65/h, prevailing-wage labor $200/h (Russ 12/03/2026, was $175).
-  // Saved estimates keep the rates stored on them (estimates.labor_rate / overhead_pct), so bids already submitted do not change.
-  var NW_EST_STD = { labor: 65, pwLabor: 200, overhead: 0.30, ofciOverhead: 0.30, misc: 0.02, tax: 0.08875 };
+  // Company bid standard, by the day the estimate is created (New York date). Saved estimates keep the rates stored on them.
+  //   until 12/31/2026: OH&P 30 %, misc 2 %, labor $65/h (Ruslan 10/29/2026), prevailing wage $200/h (Russ 12/03/2026)
+  //   from   1/1/2027: OH&P 40 %, misc 3 %, labor $75/h (Russ 12/27/2026)
+  // An estimate made before the change (or whose date is not loaded) always resolves to the old standard, also when a column
+  // is empty or its prevailing-wage / OFCI switch is flipped later.
+  var NW_EST_STD_2026 = { labor: 65, pwLabor: 200, overhead: 0.30, ofciOverhead: 0.30, misc: 0.02, tax: 0.08875 };
+  var NW_EST_STD_2027 = { labor: 75, pwLabor: 200, overhead: 0.40, ofciOverhead: 0.40, misc: 0.03, tax: 0.08875 };
+  var NW_EST_STD_FROM = '2027-01-01';
+  function nyDate(d) { return new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }   // YYYY-MM-DD
+  function nwEstStdOn(when) { return when && nyDate(when) >= NW_EST_STD_FROM ? NW_EST_STD_2027 : NW_EST_STD_2026; }
+  function nwEstStdFor(est) { return nwEstStdOn(est && est.created_at); }
+  var NW_EST_STD = nwEstStdOn(new Date());   // the standard a NEW estimate gets today
   // rate columns for a new estimates row (OFCI from the flag); prevailing wage is the settings.prevailing_wage switch
   function nwEstStdRow(ofci, pw) {
+    var NW_EST_STD = nwEstStdOn(new Date());   // a page left open over New Year still stamps the right rates
     return { labor_rate: pw ? NW_EST_STD.pwLabor : NW_EST_STD.labor, overhead_pct: ofci ? NW_EST_STD.ofciOverhead : NW_EST_STD.overhead,
              miscellaneous_pct: NW_EST_STD.misc };
   }
 
   function nwEstRates(est) {
     est = est || {};
+    var NW_EST_STD = nwEstStdFor(est);
     return {
       // an explicit $0/h is kept (Procore estimates priced material-only, e.g. Pura Vida COs); empty falls back to the standard
       labor: (est.labor_rate === 0 || est.labor_rate === '0') ? 0 : Number(est.labor_rate || NW_EST_STD.labor),
@@ -525,6 +536,7 @@
 
   window.nwEstRates = nwEstRates;
   window.NW_EST_STD = NW_EST_STD;
+  window.nwEstStdOn = nwEstStdOn; window.nwEstStdFor = nwEstStdFor;
   // Default unit material price when an item is taken from the Cost Catalog (Alikhan 12/04/2026, Russ OK):
   // air outlets (diffusers, grilles, registers, louvers ...) $0, since their material is rarely priced separately;
   // thermostats $500 (not thermostat wiring / install-only items). Anything else keeps the catalog price.
